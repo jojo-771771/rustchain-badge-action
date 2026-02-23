@@ -1,0 +1,68 @@
+name: 'RustChain Mining Badge'
+description: 'Display live RustChain mining status badge in your README'
+author: 'jojo-771771'
+branding:
+  icon: 'activity'
+  color: 'green'
+
+inputs:
+  wallet:
+    description: 'Your RustChain wallet name'
+    required: true
+  node-url:
+    description: 'RustChain node URL'
+    required: false
+    default: 'https://50.28.86.131'
+  badge-path:
+    description: 'Path to save badge'
+    required: false
+    default: 'rustchain-badge.json'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Fetch mining status
+      shell: bash
+      run: |
+        WALLET="${{ inputs.wallet }}"
+        NODE_URL="${{ inputs.node-url }}"
+        
+        # Fetch miner data
+        RESPONSE=$(curl -s "${NODE_URL}/api/miners" || echo '{}')
+        
+        # Extract data for wallet
+        MINER_DATA=$(echo "$RESPONSE" | grep -o '"'"$WALLET"'":{[^}]*}' || echo '')
+        
+        if [ -n "$MINER_DATA" ]; then
+          # Parse balance and epoch
+          BALANCE=$(echo "$MINER_DATA" | grep -o '"balance":[0-9.]*' | cut -d: -f2 || echo "0")
+          EPOCH=$(echo "$MINER_DATA" | grep -o '"epoch":[0-9]*' | cut -d: -f2 || echo "0")
+          STATUS="Active"
+          COLOR="brightgreen"
+        else
+          BALANCE="0"
+          EPOCH="0"
+          STATUS="Inactive"
+          COLOR="lightgrey"
+        fi
+        
+        # Create shields.io badge JSON
+        cat > ${{ inputs.badge-path }} << EOF
+{
+  "schemaVersion": 1,
+  "label": "⛏️ RustChain",
+  "message": "${BALANCE} RTC | Epoch ${EPOCH} | ${STATUS}",
+  "color": "${COLOR}",
+  "style": "for-the-badge"
+}
+EOF
+        
+        echo "Badge updated: ${BALANCE} RTC | Epoch ${EPOCH} | ${STATUS}"
+
+    - name: Update README
+      shell: bash
+      run: |
+        BADGE_URL="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/${{ github.repository }}/${{ github.ref_name }}/${{ inputs.badge-path }}"
+        echo "Badge URL: $BADGE_URL"
+        echo "Add this to your README:"
+        echo "![RustChain Mining]($BADGE_URL)"
